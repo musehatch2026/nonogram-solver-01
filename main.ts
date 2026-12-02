@@ -1110,18 +1110,18 @@ puzzles.push(p);
 writeOut(p, new Int8Array(p.W * p.H).fill(EMP));
 } catch { continue; }
 }
-const GLOBAL_BUDGET = 1000000;
+const GLOBAL_BUDGET = 600000;
 const results = new Map();
 const byArea = [...puzzles].sort((a, b) => a.W * a.H - b.W * b.H);
 const bases = new Map();
 for (const p of puzzles) bases.set(p.id, basePropagate(p));
-for (let attempt = 0; attempt < 2; attempt++) {
+for (let attempt = 0; attempt < 3; attempt++) {
 for (const p of byArea) {
 if (results.get(p.id)?.solved) continue;
 if (work > GLOBAL_BUDGET) break;
 const area = p.W * p.H;
-if (attempt === 1 && area >= 3600) continue;
-const slice = attempt === 0 ? (area >= 3600 ? 12000 : area * 8) : area * 25;
+if (attempt >= 1 && area >= 3600) continue;
+const slice = attempt === 0 ? (area >= 3600 ? 12000 : area * 8) : attempt === 1 ? area * 40 : area * 60;
 const budget = Math.min(GLOBAL_BUDGET, work + slice);
 const w0 = work;
 const s = new ProbeSolver(p, budget, mulberry32(p.seed + attempt * 2654435761));
@@ -1136,7 +1136,7 @@ const w0 = work;
 let phase = base.phase;
 const area = p.W * p.H;
 if (area >= 1200) {
-const moves = area >= 3600 ? 20000 : 120000;
+const moves = area >= 3600 ? 8000 : 120000;
 const sa = anneal(p, base, moves, (p.seed ^ 0x5a5a5a5a) + round * 7919, GLOBAL_BUDGET);
 if (sa.best === 0) { results.set(p.id, { grid: sa.grid, solved: true }); writeOut(p, sa.grid); return; }
 phase = new Int8Array(area);
@@ -1145,7 +1145,7 @@ for (let i = 0; i < area; i++) phase[i] = sa.grid[i] === FIL ? 1 : 0;
 if (work >= GLOBAL_BUDGET) return;
 const remaining = GLOBAL_BUDGET - work;
 const unsolved = byArea.filter((q) => !results.get(q.id)?.solved);
-const slice = area >= 3600 ? Math.min(120000, Math.max(50000, remaining / Math.max(1, unsolved.length))) : 260000;
+const slice = area >= 3600 ? 40000 : 260000;
 const budget = Math.min(GLOBAL_BUDGET, work + slice);
 const s = new CDCL(p, budget, phase, base.act);
 const solved = s.solve();
@@ -1159,6 +1159,7 @@ runCombo(p, 0);
 for (const p of byArea) {
 if (results.get(p.id)?.solved) continue;
 if (work > GLOBAL_BUDGET) break;
+if (p.W * p.H >= 3600) continue;
 runCombo(p, 1);
 }
 for (const p of puzzles) {
