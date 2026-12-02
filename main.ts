@@ -174,7 +174,7 @@ return hit.ok;
 }
 }
 const ok = lineDP(L, this.grid, off, st);
-if (this.cache.size > 250000) this.cache.clear();
+if (this.cache.size > 40000) this.cache.clear();
 const pat = new Int8Array(L.n);
 for (let i = 0; i < L.n; i++) pat[i] = this.grid[off + i * st];
 this.cache.set(key, { ok, p: L.placements, u: L.unknowns, f: L.margF.slice(), e: L.margE.slice(), starts: L.starts, pat });
@@ -677,7 +677,7 @@ return hit.ok;
 }
 }
 const ok = lineDP(L, this.grid, off, st);
-if (this.cache.size > 250000) this.cache.clear();
+if (this.cache.size > 40000) this.cache.clear();
 const pat = new Int8Array(L.n);
 for (let i = 0; i < L.n; i++) pat[i] = this.grid[off + i * st];
 this.cache.set(key, { ok, p: L.placements, u: L.unknowns, f: L.margF.slice(), e: L.margE.slice(), starts: L.starts, pat });
@@ -788,7 +788,7 @@ if (same) { ok = hit.ok; canF = hit.f; canE = hit.e; work += 0.08; }
 }
 if (ok === undefined) {
 ok = lineDP(L, pat, 0, 1);
-if (this.cache.size > 250000) this.cache.clear();
+if (this.cache.size > 40000) this.cache.clear();
 this.cache.set(key, { ok, p: L.placements, u: L.unknowns, f: L.margF.slice(), e: L.margE.slice(), starts: L.starts, pat: pat.slice(0, L.n) });
 canF = L.margF; canE = L.margE;
 }
@@ -814,7 +814,7 @@ for (let i = 0; i < L.n; i++) if (hit.pat[i] !== pat[i]) { same = false; break; 
 if (same) { work += 0.08; return !hit.ok; }
 }
 const ok = lineDP(L, pat, 0, 1);
-if (this.cache.size > 250000) this.cache.clear();
+if (this.cache.size > 40000) this.cache.clear();
 this.cache.set(key, { ok, p: L.placements, u: L.unknowns, f: L.margF.slice(), e: L.margE.slice(), starts: L.starts, pat: pat.slice(0, L.n) });
 return !ok;
 }
@@ -854,7 +854,7 @@ if (this.val[idx] >= 0) vars.push(idx);
 }
 const sub = this.truncateSet(vars, (s) => this.testConflict(li, s));
 const out = sub.map((idx) => idx * 2 + (this.val[idx] === 1 ? 1 : 0));
-if (this.conflictCache.size > 200000) this.conflictCache.clear();
+if (this.conflictCache.size > 30000) this.conflictCache.clear();
 this.conflictCache.set(key, { pat, lits: out });
 return out;
 }
@@ -877,7 +877,7 @@ if (u !== v && this.val[u] >= 0 && this.atime[u] < r.time) vars.push(u);
 }
 const sub = this.truncateSet(vars, (s) => this.testForces(r.li, s, v));
 const out = [v * 2 + (this.val[v] === 1 ? 0 : 1), ...sub.map((u) => u * 2 + (this.val[u] === 1 ? 1 : 0))];
-if (this.reasonCache.size > 200000) this.reasonCache.clear();
+if (this.reasonCache.size > 30000) this.reasonCache.clear();
 this.reasonCache.set(key, { pat, lits: out });
 return out;
 }
@@ -1079,8 +1079,8 @@ if (work > this.budget) return false;
 }
 function parsePuzzle(text) {
 const ls = text.trim().split('\n');
-const [W, H] = ls[0].split(' ').map(Number);
-const clue = (l) => (l.trim() === '0' ? [] : l.trim().split(' ').map(Number));
+const [W, H] = ls[0].trim().split(/\s+/).map(Number);
+const clue = (l) => (l.trim() === '0' ? [] : l.trim().split(/\s+/).map(Number));
 return { W, H, rows: ls.slice(1, 1 + H).map(clue), cols: ls.slice(1 + H, 1 + H + W).map(clue) };
 }
 function hashText(s) {
@@ -1090,12 +1090,27 @@ return h >>> 0;
 }
 const I = process.env.MAKEFUN_INPUT_DIR ?? '/input';
 const O = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
-const ids = readdirSync(I).sort();
-const puzzles = ids.map((id) => {
+const writeOut = (p, grid) => {
+const rows = [];
+for (let y = 0; y < p.H; y++) {
+let s = '';
+for (let x = 0; x < p.W; x++) s += grid[y * p.W + x] === FIL ? '#' : '.';
+rows.push(s);
+}
+mkdirSync(join(O, p.id), { recursive: true });
+writeFileSync(join(O, p.id, 'solution.txt'), rows.join('\n') + '\n');
+};
+const puzzles = [];
+for (const id of readdirSync(I).sort()) {
+try {
 const text = readFileSync(join(I, id, 'puzzle.txt'), 'utf8');
-return { id, seed: hashText(text), ...parsePuzzle(text) };
-});
-const GLOBAL_BUDGET = 1250000;
+const p = { id, seed: hashText(text), ...parsePuzzle(text) };
+if (!(p.W > 0 && p.H > 0 && p.rows.length === p.H && p.cols.length === p.W)) continue;
+puzzles.push(p);
+writeOut(p, new Int8Array(p.W * p.H).fill(EMP));
+} catch { continue; }
+}
+const GLOBAL_BUDGET = 1000000;
 const results = new Map();
 const byArea = [...puzzles].sort((a, b) => a.W * a.H - b.W * b.H);
 const bases = new Map();
@@ -1111,7 +1126,7 @@ const budget = Math.min(GLOBAL_BUDGET, work + slice);
 const w0 = work;
 const s = new ProbeSolver(p, budget, mulberry32(p.seed + attempt * 2654435761));
 const solved = s.solve();
-if (solved) results.set(p.id, { grid: s.grid, solved: true });
+if (solved) { results.set(p.id, { grid: s.grid, solved: true }); writeOut(p, s.grid); }
 else if (!results.has(p.id)) results.set(p.id, { grid: s.grid, solved: false });
 }
 }
@@ -1123,7 +1138,7 @@ const area = p.W * p.H;
 if (area >= 1200) {
 const moves = area >= 3600 ? 20000 : 120000;
 const sa = anneal(p, base, moves, (p.seed ^ 0x5a5a5a5a) + round * 7919, GLOBAL_BUDGET);
-if (sa.best === 0) { results.set(p.id, { grid: sa.grid, solved: true }); return; }
+if (sa.best === 0) { results.set(p.id, { grid: sa.grid, solved: true }); writeOut(p, sa.grid); return; }
 phase = new Int8Array(area);
 for (let i = 0; i < area; i++) phase[i] = sa.grid[i] === FIL ? 1 : 0;
 }
@@ -1134,7 +1149,7 @@ const slice = area >= 3600 ? Math.min(120000, Math.max(50000, remaining / Math.m
 const budget = Math.min(GLOBAL_BUDGET, work + slice);
 const s = new CDCL(p, budget, phase, base.act);
 const solved = s.solve();
-if (solved) results.set(p.id, { grid: s.grid, solved: true });
+if (solved) { results.set(p.id, { grid: s.grid, solved: true }); writeOut(p, s.grid); }
 };
 for (const p of byArea) {
 if (results.get(p.id)?.solved) continue;
@@ -1149,12 +1164,5 @@ runCombo(p, 1);
 for (const p of puzzles) {
 let r = results.get(p.id);
 if (!r) r = { grid: bases.get(p.id).grid, solved: false };
-const rows = [];
-for (let y = 0; y < p.H; y++) {
-let s = '';
-for (let x = 0; x < p.W; x++) s += r.grid[y * p.W + x] === FIL ? '#' : '.';
-rows.push(s);
-}
-mkdirSync(join(O, p.id), { recursive: true });
-writeFileSync(join(O, p.id, 'solution.txt'), rows.join('\n') + '\n');
+writeOut(p, r.grid);
 }
